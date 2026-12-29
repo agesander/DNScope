@@ -1,0 +1,10 @@
+# docker compose up -d   ->  http://<хост>:8000
+services:
+  domains-ips:
+    build: .
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    # Чтобы «локальный» резолвер был резолвером самого хоста (нужно для внутренних зон, *.local),
+    # уберите ports и раскомментируйте:
+    # network_mode: host

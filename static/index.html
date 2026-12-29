@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Домены → IP-адреса</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e3e6eb;
+    --accent: #2563eb; --accent-h: #1d4ed8; --ok: #15803d; --err: #b91c1c; --soft: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1c2027; --text:#e6e8ec; --muted:#9aa3af; --line:#2c323c;
+            --accent:#3b82f6; --accent-h:#60a5fa; --ok:#4ade80; --err:#f87171; --soft:#1e2a44; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+  textarea { width: 100%; min-height: 180px; resize: vertical; padding: 12px; border-radius: 8px;
+             border: 1px solid var(--line); background: var(--bg); color: var(--text);
+             font: 13px/1.5 ui-monospace, Consolas, monospace; }
+  textarea.drag { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .spacer { flex: 1; }
+  button, .btn { appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           padding: 8px 14px; border-radius: 8px; font: inherit; cursor: pointer; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent-h); }
+  button:disabled { opacity: .5; cursor: default; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); user-select: none; }
+  input[type=file] { display: none; }
+  .hint { color: var(--muted); font-size: 13px; }
+  progress { width: 100%; height: 8px; margin-top: 12px; display: none; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  input[type=search] { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+                       background: var(--bg); color: var(--text); font: inherit; min-width: 220px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; position: sticky; top: 0; background: var(--card); }
+  td.ip { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  td.ip div { white-space: nowrap; }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+  .tablewrap { max-height: 60vh; overflow: auto; }
+  .empty { color: var(--muted); text-align: center; padding: 26px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 7px 12px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.active { background: var(--soft); color: var(--accent); font-weight: 600; }
+  select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); color: var(--text); font: inherit; }
+  td.domains { word-break: break-word; }
+  tr.grp td { background: var(--soft); font-weight: 600; padding-top: 6px; padding-bottom: 6px; }
+  tr.grp td .hint { font-weight: 400; }
+  tr.sub td { border-top-style: dashed; }
+  .resolver { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px;
+              padding-top: 12px; border-top: 1px solid var(--line); }
+  #custom { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+            color: var(--text); font: 13px ui-monospace, Consolas, monospace; min-width: 260px; }
+  .warn { margin-top: 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
+          background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
+  @media (prefers-color-scheme: dark) { .warn { background: #3a2f10; color: #fcd34d; border-color: #6b5314; } }
+  .export { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+  .cols { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .cols label { display: inline-flex; gap: 5px; align-items: center; padding: 4px 10px; border-radius: 999px;
+                border: 1px solid var(--line); background: var(--card); cursor: pointer; user-select: none; font-size: 13px; }
+  .cols label:has(input:checked) { border-color: var(--accent); background: var(--soft); color: var(--accent); }
+  .cols input { margin: 0; }
+  td.res { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .fb { color: #b45309; }
+  @media (prefers-color-scheme: dark) { .fb { color: #fbbf24; } }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text);
+           color: var(--bg); padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Домены → IP-адреса</h1>
+  <p class="sub">Вставьте список доменов или загрузите файл — приложение определит IPv4/IPv6-адреса через DNS.</p>
+
+  <section class="card">
+    <textarea id="input" spellcheck="false" placeholder="example.com&#10;https://www.google.com/search&#10;пример.рф&#10;…&#10;&#10;Можно перетащить сюда .txt или .csv файл"></textarea>
+    <div class="row">
+      <label class="btn" for="file">📄 Загрузить файл</label>
+      <input type="file" id="file" accept=".txt,.csv,.tsv,.list,text/plain">
+      <label class="chk"><input type="checkbox" id="v4" checked> IPv4</label>
+      <label class="chk"><input type="checkbox" id="v6"> IPv6</label>
+      <label class="chk"><input type="checkbox" id="dedup" checked> Убрать дубликаты</label>
+      <span class="spacer"></span>
+      <span class="hint" id="count">0 доменов</span>
+      <button id="clear">Очистить</button>
+      <button class="primary" id="go">Определить IP</button>
+    </div>
+    <div class="resolver">
+      <span class="hint">DNS-резолвер:</span>
+      <select id="resolver"><option value="local">Локальный (системный)</option></select>
+      <input id="custom" placeholder="8.8.8.8, 1.2.3.4:5353 или https://…/dns-query" hidden spellcheck="false">
+      <span class="hint" id="resolverNote"></span>
+      <span class="hint" id="localNote" title="Домены зоны .local не отправляются в публичные DNS">*.local → только локальный</span>
+      <label class="chk" id="fallbackWrap"><input type="checkbox" id="fallback" checked>
+        если внешний DNS не дал результата — использовать локальный</label>
+    </div>
+    <div class="warn" id="interceptWarn" hidden></div>
+    <progress id="progress" value="0" max="1"></progress>
+  </section>
+
+  <section class="card" id="resultsCard" hidden>
+    <div class="row" style="margin-top:0">
+      <div class="stats">
+        <span>Всего: <b id="sTotal">0</b></span>
+        <span class="ok">Найдено: <b id="sOk">0</b></span>
+        <span class="err">Ошибок: <b id="sErr">0</b></span>
+        <span class="fb" id="sFbWrap" hidden>Через локальный: <b id="sFb">0</b></span>
+      </div>
+      <span class="spacer"></span>
+      <input type="search" id="filter" placeholder="Фильтр по домену или IP">
+      <label class="chk"><input type="checkbox" id="onlyErr"> только ошибки</label>
+    </div>
+    <div class="row">
+      <span class="hint">Вид:</span>
+      <div class="seg" id="viewSeg">
+        <button data-view="domain" class="active">Домен → IP</button>
+        <button data-view="ip">IP → домены</button>
+        <button data-view="sld">Домен 2 ур. → домены</button>
+      </div>
+      <span class="hint" style="margin-left:8px">Сортировка:</span>
+      <select id="sort">
+        <option value="input">в порядке ввода</option>
+        <option value="domain">по домену А → Я</option>
+        <option value="domain-desc">по домену Я → А</option>
+        <option value="sld" data-views="domain">по домену 2-го уровня</option>
+        <option value="ip">по IP ↑</option>
+        <option value="ip-desc">по IP ↓</option>
+        <option value="count" data-views="ip sld">по числу доменов</option>
+      </select>
+      <label class="chk" id="groupSldWrap"><input type="checkbox" id="groupSld"> группировать по домену 2-го уровня</label>
+    </div>
+    <div class="export">
+      <div class="row" style="margin-top:0">
+        <span class="hint">Колонки для копирования и выгрузки:</span>
+        <span id="colBoxes" class="cols"></span>
+      </div>
+      <div class="row">
+        <label class="chk" id="layoutWrap"><input type="checkbox" id="splitIps" checked> каждый IP — отдельной строкой</label>
+        <label class="chk">разделитель при копировании
+          <select id="sep">
+            <option value=" - ">« - »</option>
+            <option value=": ">«: »</option>
+            <option value="\t">Tab (для Excel)</option>
+            <option value="; ">«; »</option>
+            <option value=" ">пробел</option>
+          </select></label>
+        <label class="chk"><input type="checkbox" id="copyHeader"> с заголовком</label>
+      </div>
+      <div class="row">
+        <button id="copyTxt">Копировать</button>
+        <button id="copyIps">Копировать только IP</button>
+        <span class="spacer"></span>
+        <button id="dlXlsx">Скачать .xlsx</button>
+        <button id="dlCsv">Скачать .csv</button>
+        <button id="dlMd">Скачать .md</button>
+      </div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const BATCH = 50, PARALLEL = 4;
+let results = [];
+
+function parseList(text) {
+  const items = text.split(/\r?\n/)
+    .map(l => l.replace(/#.*$/, ""))           // комментарии
+    .flatMap(l => l.split(/[\s,;|]+/))         // csv / пробелы / табы
+    .map(s => s.trim().replace(/^["']|["']$/g, ""))
+    .filter(s => s && /[.\p{L}\d]/u.test(s));
+  if (!$("dedup").checked) return items;
+  const seen = new Set();
+  return items.filter(s => {
+    const k = s.toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[\/:?#].*$/, "").replace(/\.$/, "");
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  });
+}
+
+function updateCount() {
+  const n = parseList($("input").value).length;
+  $("count").textContent = `${n} ${plural(n, "домен", "домена", "доменов")}`;
+}
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  const text = await file.text();
+  const cur = $("input").value.trim();
+  $("input").value = cur ? cur + "\n" + text : text;
+  updateCount();
+  toast(`Загружен файл: ${file.name}`);
+}
+
+async function resolveBatch(domains) {
+  const r = await fetch("/api/resolve", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ domains, ...resolverParams() })
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data.results;
+}
+
+async function run() {
+  const list = parseList($("input").value);
+  if (!list.length) { toast("Список доменов пуст"); return; }
+  if ($("resolver").value === "custom" && !$("custom").value.trim()) {
+    toast("Укажите адрес DNS-сервера"); $("custom").focus(); return;
+  }
+  $("go").disabled = true;
+  const pr = $("progress"); pr.style.display = "block"; pr.max = list.length; pr.value = 0;
+  results = new Array(list.length);
+  const sel = $("resolver");
+  lastResolver = sel.value === "custom" ? `свой сервер ${$("custom").value.trim()}` : sel.options[sel.selectedIndex].text;
+  $("resultsCard").hidden = false;
+  render();
+
+  const batches = [];
+  for (let i = 0; i < list.length; i += BATCH) batches.push(i);
+  let next = 0, done = 0;
+  async function worker() {
+    while (next < batches.length) {
+      const start = batches[next++];
+      const chunk = list.slice(start, start + BATCH);
+      let res;
+      try { res = await resolveBatch(chunk); }
+      catch (e) { res = chunk.map(d => ({ input: d, domain: d, ipv4: [], ipv6: [], error: "сервер: " + e.message })); }
+      res.forEach((r, j) => results[start + j] = r);
+      done += chunk.length; pr.value = done;
+      render();
+    }
+  }
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  $("go").disabled = false; pr.style.display = "none";
+  toast("Готово");
+}
+
+function visibleIps(r) {
+  const out = [];
+  if ($("v4").checked) out.push(...r.ipv4);
+  if ($("v6").checked) out.push(...r.ipv6);
+  return out;
+}
+function isOk(r) { return r && !r.error && visibleIps(r).length > 0; }
+function statusText(r) {
+  const ext = r.fallback && r.ext_error ? ` (внешний: ${r.ext_error})` : "";
+  if (r.error) return r.error === r.ext_error ? r.error : r.error + ext;
+  if (!visibleIps(r).length) return ($("v4").checked && !$("v6").checked ? "нет IPv4 (только IPv6)" : "нет адресов") + ext;
+  return "OK" + ext;
+}
+
+/* ---------- сортировка ---------- */
+let view = "domain";                      // "domain" — домен → IP, "ip" — IP → домены, "sld" — домен 2-го уровня → домены
+const nameOf = (r) => r.domain || r.input;
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+// Числовой ключ IP: IPv4 идут раньше IPv6, внутри — по числовому значению.
+function ipKey(ip) {
+  if (ip.includes(":")) {
+    let [head, tail = ""] = ip.split("::");
+    const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+    const parts = ip.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
+    return "6" + parts.map(p => parseInt(p || "0", 16).toString(16).padStart(4, "0")).join("");
+  }
+  return "4" + ip.split(".").map(o => (+o).toString(16).padStart(2, "0")).join("");
+}
+const cmpIp = (a, b) => { const x = ipKey(a), y = ipKey(b); return x < y ? -1 : x > y ? 1 : 0; };
+
+// Домен 2-го уровня (регистрируемый домен): последние две метки, а для составных публичных зон
+// (co.uk, com.ru, msk.ru, com.uz …) — три: mail.google.com → google.com, a.b.co.uk → b.co.uk.
+const MULTI_SUFFIXES = new Set(`
+  co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk net.uk
+  com.au net.au org.au edu.au gov.au co.nz org.nz net.nz
+  co.jp ne.jp or.jp ac.jp co.kr or.kr com.cn net.cn org.cn gov.cn com.hk com.tw com.sg com.my
+  co.in net.in org.in com.br net.br org.br com.ar com.mx co.za co.il com.tr gov.tr com.eg com.sa
+  com.ru net.ru org.ru pp.ru msk.ru spb.ru nov.ru msk.su
+  com.ua net.ua org.ua kiev.ua in.ua com.by net.by org.by com.kz org.kz gov.kz
+  com.uz net.uz org.uz co.uz gov.uz edu.uz
+  com.kg net.kg org.kg com.tj com.am com.az com.ge com.pl net.pl org.pl
+`.trim().split(/\s+/));
+function sldOf(name) {
+  if (/^\d+(\.\d+){3}$/.test(name) || name.includes(":")) return name;   // IP-адрес
+  const labels = name.split(".").filter(Boolean);
+  if (labels.length <= 2) return labels.join(".");
+  const last2 = labels.slice(-2).join(".");
+  return MULTI_SUFFIXES.has(last2) ? labels.slice(-3).join(".") : last2;
+}
+// Сравнение по домену 2-го уровня, внутри — сам домен 2-го уровня первым, затем поддомены по иерархии.
+function cmpBySld(a, b) {
+  const sa = sldOf(a), sb = sldOf(b);
+  const sub = (n, s) => n.slice(0, -s.length).split(".").filter(Boolean).reverse().join(".");
+  return collator.compare(sa, sb) || collator.compare(sub(a, sa), sub(b, sb));
+}
+
+// Результаты в виде «домен → IP» в выбранном порядке. Домены без IP — в конце при сортировке по IP.
+function domainRows() {
+  const mode = $("sort").value;
+  const rows = results.map((r, i) => r && { r, i, ips: visibleIps(r) }).filter(Boolean);
+  if (mode.startsWith("ip")) rows.forEach(x => x.ips = [...x.ips].sort(cmpIp));
+  const dir = mode.endsWith("-desc") ? -1 : 1;
+  if (mode.startsWith("domain")) rows.sort((a, b) => dir * collator.compare(nameOf(a.r), nameOf(b.r)));
+  if (mode === "sld") rows.sort((a, b) => cmpBySld(nameOf(a.r), nameOf(b.r)) || a.i - b.i);
+  if (mode.startsWith("ip")) rows.sort((a, b) => {
+    if (!a.ips.length || !b.ips.length) return (!a.ips.length) - (!b.ips.length);
+    return dir * cmpIp(dir > 0 ? a.ips[0] : a.ips.at(-1), dir > 0 ? b.ips[0] : b.ips.at(-1)) || a.i - b.i;
+  });
+  return rows;
+}
+
+// Группировка «IP → [домены]» + список доменов без IP.
+function ipGroups() {
+  const mode = $("sort").value;
+  const map = new Map();
+  const noIp = [];
+  results.forEach(r => {
+    if (!r) return;
+    const ips = visibleIps(r);
+    if (!ips.length) { noIp.push(r); return; }
+    ips.forEach(ip => {
+      if (!map.has(ip)) map.set(ip, []);
+      const list = map.get(ip);
+      if (!list.includes(nameOf(r))) list.push(nameOf(r));
+    });
+  });
+  const groups = [...map].map(([ip, domains]) => ({ ip, domains }));
+  if (mode !== "input") groups.forEach(g => g.domains.sort(collator.compare));
+  if (mode === "domain-desc") groups.forEach(g => g.domains.reverse());
+  const dir = mode.endsWith("-desc") ? -1 : 1;
+  if (mode.startsWith("ip")) groups.sort((a, b) => dir * cmpIp(a.ip, b.ip));
+  if (mode.startsWith("domain")) groups.sort((a, b) => dir * collator.compare(a.domains[0], b.domains[0]) || cmpIp(a.ip, b.ip));
+  if (mode === "count") groups.sort((a, b) => b.domains.length - a.domains.length || cmpIp(a.ip, b.ip));
+  if (mode.startsWith("domain")) noIp.sort((a, b) => dir * collator.compare(nameOf(a), nameOf(b)));
+  return { groups, noIp };
+}
+
+// Группировка «домен 2-го уровня → [домены], [IP]».
+function sldGroups() {
+  const mode = $("sort").value;
+  const map = new Map();
+  results.forEach(r => {
+    if (!r) return;
+    const key = sldOf(nameOf(r));
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r);
+  });
+  const dir = mode.endsWith("-desc") ? -1 : 1;
+  const groups = [...map].map(([sld, items]) => {
+    if (mode !== "input") items = [...items].sort((a, b) => cmpBySld(nameOf(a), nameOf(b)));
+    const ips = [...new Set(items.flatMap(visibleIps))];
+    if (mode.startsWith("ip")) ips.sort(cmpIp);
+    return { sld, items, domains: items.map(nameOf), ips, bad: items.filter(r => !isOk(r)) };
+  });
+  if (mode.startsWith("domain")) groups.sort((a, b) => dir * collator.compare(a.sld, b.sld));
+  if (mode === "count") groups.sort((a, b) => b.items.length - a.items.length || collator.compare(a.sld, b.sld));
+  if (mode.startsWith("ip")) groups.sort((a, b) => {
+    if (!a.ips.length || !b.ips.length) return (!a.ips.length) - (!b.ips.length);
+    return dir * cmpIp(dir > 0 ? a.ips[0] : a.ips.at(-1), dir > 0 ? b.ips[0] : b.ips.at(-1));
+  });
+  return groups;
+}
+
+const grouping = () => $("groupSld").checked && view !== "sld";
+
+// Вид «домен → IP» с группировкой: группы идут в порядке первого появления (т.е. по выбранной сортировке),
+// внутри группы — тоже выбранная сортировка.
+function domainRowsView() {
+  const rows = domainRows();
+  if (!grouping()) return rows;
+  const map = new Map();
+  rows.forEach(x => { const k = sldOf(nameOf(x.r)); if (!map.has(k)) map.set(k, []); map.get(k).push(x); });
+  return [...map.values()].flat();
+}
+
+// Вид «IP → домены» с группировкой: для каждого IP — отдельная строка на каждый домен 2-го уровня.
+function ipSldRows() {
+  const { groups, noIp } = ipGroups();
+  const rows = [];
+  groups.forEach((g, i) => {
+    const map = new Map();
+    g.domains.forEach(d => { const k = sldOf(d); if (!map.has(k)) map.set(k, []); map.get(k).push(d); });
+    [...map].sort((a, b) => collator.compare(a[0], b[0]))
+      .forEach(([sld, domains], j) => rows.push({ n: i + 1, ip: g.ip, sld, domains, first: j === 0, span: map.size }));
+  });
+  return { rows, noIp };
+}
+
+/* ---------- отображение ---------- */
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function render() {
+  const done = results.filter(Boolean);
+  $("sTotal").textContent = results.length;
+  $("sOk").textContent = done.filter(isOk).length;
+  $("sErr").textContent = done.filter(r => !isOk(r)).length;
+  const fb = done.filter(r => r.fallback && isOk(r)).length;
+  $("sFb").textContent = fb; $("sFbWrap").hidden = !fb;
+
+  const q = $("filter").value.trim().toLowerCase();
+  const onlyErr = $("onlyErr").checked;
+  const rows = [];
+  let cols;
+
+  if (view === "domain") {
+    cols = 6;
+    $("thead").innerHTML = `<tr><th style="width:40px">#</th><th>Домен</th><th>IPv4</th><th>IPv6</th><th>Резолвер</th><th>Статус</th></tr>`;
+    const v4 = $("v4").checked, v6 = $("v6").checked;
+    const bySld = grouping();
+    const shown = domainRowsView().filter(({ r, ips }) =>
+      !(onlyErr && isOk(r)) && !(q && !nameOf(r).toLowerCase().includes(q) && !ips.some(ip => ip.includes(q))));
+    const sldCount = {};
+    if (bySld) shown.forEach(({ r }) => { const k = sldOf(nameOf(r)); sldCount[k] = (sldCount[k] || 0) + 1; });
+    let n = 0, lastSld = null;
+    shown.forEach(({ r, ips }) => {
+      if (bySld && sldOf(nameOf(r)) !== lastSld) {
+        lastSld = sldOf(nameOf(r));
+        rows.push(`<tr class="grp"><td colspan="6">${esc(lastSld)} <span class="hint">· ${sldCount[lastSld]}</span></td></tr>`);
+      }
+      const ok = isOk(r);
+      const cell = (fam) => ips.filter(ip => fam === 6 ? ip.includes(":") : !ip.includes(":"))
+        .map(ip => `<div>${esc(ip)}</div>`).join("");
+      rows.push(`<tr>
+        <td class="hint">${++n}</td>
+        <td>${esc(nameOf(r))}</td>
+        <td class="ip">${v4 ? cell(4) : ""}</td>
+        <td class="ip">${v6 ? cell(6) : ""}</td>
+        <td class="res ${r.fallback ? "fb" : ""}" title="${r.fallback ? "внешний DNS не дал результата" : r.resolver === "локальный (.local)" ? "домены .local резолвятся только локально или своим сервером" : ""}">${esc(r.resolver || "")}${r.fallback ? " ↩" : ""}</td>
+        <td class="${ok ? "ok" : "err"}">${esc(statusText(r))}</td></tr>`);
+    });
+  } else if (view === "sld") {
+    cols = 5;
+    $("thead").innerHTML = `<tr><th style="width:40px">#</th><th style="width:200px">Домен 2-го уровня</th><th style="width:70px">Доменов</th><th>Домены</th><th style="width:280px">IP-адреса</th></tr>`;
+    sldGroups().forEach((g, i) => {
+      if (onlyErr && !g.bad.length) return;
+      if (q && !g.sld.includes(q) && !g.domains.some(d => d.toLowerCase().includes(q)) && !g.ips.some(ip => ip.includes(q))) return;
+      const doms = g.items.map(r => isOk(r) ? esc(nameOf(r))
+        : `<span class="err">${esc(nameOf(r))}</span> <span class="hint">(${esc(statusText(r))})</span>`).join(", ");
+      rows.push(`<tr><td class="hint">${i + 1}</td><td><b>${esc(g.sld)}</b></td><td>${g.items.length}</td>
+        <td class="domains">${doms}</td><td class="ip">${g.ips.map(ip => `<div>${esc(ip)}</div>`).join("")}</td></tr>`);
+    });
+  } else {
+    cols = 4;
+    $("thead").innerHTML = `<tr><th style="width:40px">#</th><th style="width:260px">IP-адрес</th><th style="width:70px">Доменов</th><th>Домены</th></tr>`;
+    const { groups, noIp } = ipGroups();
+    if (grouping()) {
+      cols = 5;
+      $("thead").innerHTML = `<tr><th style="width:40px">#</th><th style="width:220px">IP-адрес</th><th style="width:200px">Домен 2-го уровня</th><th style="width:70px">Доменов</th><th>Домены</th></tr>`;
+      const match = (x) => !q || x.ip.includes(q) || x.sld.includes(q) || x.domains.some(d => d.toLowerCase().includes(q));
+      const all = onlyErr ? [] : ipSldRows().rows;
+      const okIps = new Set(all.filter(match).map(x => x.ip));     // фильтр — по IP целиком, чтобы не рвать блок
+      const shown = all.filter(x => okIps.has(x.ip));
+      shown.forEach(x => {
+        const head = x.first ? `<td class="hint" rowspan="${x.span}">${x.n}</td><td class="ip" rowspan="${x.span}">${esc(x.ip)}</td>` : "";
+        rows.push(`<tr class="${x.first ? "" : "sub"}">${head}<td><b>${esc(x.sld)}</b></td><td>${x.domains.length}</td>
+          <td class="domains">${esc(x.domains.join(", "))}</td></tr>`);
+      });
+    }
+    if (!onlyErr && !grouping()) groups.forEach((g, n) => {
+      if (q && !g.ip.includes(q) && !g.domains.some(d => d.toLowerCase().includes(q))) return;
+      rows.push(`<tr><td class="hint">${n + 1}</td><td class="ip">${esc(g.ip)}</td>
+        <td>${g.domains.length}</td><td class="domains">${esc(g.domains.join(", "))}</td></tr>`);
+    });
+    const bad = noIp.filter(r => !q || nameOf(r).toLowerCase().includes(q));
+    if (bad.length) rows.push(`<tr><td></td><td class="err">без IP</td>${grouping() ? "<td></td>" : ""}<td>${bad.length}</td>
+        <td class="domains err">${bad.map(r => `${esc(nameOf(r))} <span class="hint">(${esc(statusText(r))})</span>`).join(", ")}</td></tr>`);
+  }
+
+  const pending = results.length - done.length;
+  if (pending) rows.push(`<tr><td colspan="${cols}" class="empty">Обработка… осталось ${pending}</td></tr>`);
+  else if (!rows.length) rows.push(`<tr><td colspan="${cols}" class="empty">Нет строк для показа</td></tr>`);
+  $("tbody").innerHTML = rows.join("");
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll("#viewSeg button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  $("sort").querySelectorAll("option[data-views]").forEach(o => o.hidden = !o.dataset.views.split(" ").includes(v));
+  if ($("sort").selectedOptions[0]?.hidden) $("sort").value = "input";
+  $("groupSldWrap").hidden = v === "sld";
+  renderColumnBoxes();
+  render();
+}
+
+/* ---------- экспорт: выбор колонок (учитывает вид и сортировку, но не фильтр) ---------- */
+const COLUMNS = {
+  domain: [
+    { key: "n", label: "#", num: true },
+    { key: "domain", label: "Домен", on: true },
+    { key: "sld", label: "Домен 2-го уровня" },
+    { key: "ip", label: "IP-адрес", on: true },
+    { key: "type", label: "Тип" },
+    { key: "resolver", label: "Резолвер" },
+    { key: "status", label: "Статус" },
+  ],
+  ip: [
+    { key: "n", label: "#", num: true },
+    { key: "ip", label: "IP-адрес", on: true },
+    { key: "type", label: "Тип" },
+    { key: "sld", label: "Домен 2-го уровня" },
+    { key: "count", label: "Доменов", num: true },
+    { key: "domains", label: "Домены", on: true },
+  ],
+  sld: [
+    { key: "n", label: "#", num: true },
+    { key: "sld", label: "Домен 2-го уровня", on: true },
+    { key: "count", label: "Доменов", num: true },
+    { key: "domains", label: "Домены", on: true },
+    { key: "ips", label: "IP-адреса", on: true },
+    { key: "ipcount", label: "Кол-во IP", num: true },
+    { key: "bad", label: "Без IP" },
+  ],
+};
+const DEFAULT_SEP = { domain: " - ", ip: ": ", sld: ": " };
+let exportPrefs = { domain: null, ip: null, sld: null, sep: {}, split: true, header: false };
+try { Object.assign(exportPrefs, JSON.parse(localStorage.getItem("exportPrefs") || "{}")); } catch { /* ignore */ }
+
+function selectedKeys(v = view) {
+  return exportPrefs[v] || COLUMNS[v].filter(c => c.on).map(c => c.key);
+}
+function savePrefs() { localStorage.setItem("exportPrefs", JSON.stringify(exportPrefs)); }
+
+function renderColumnBoxes() {
+  const sel = selectedKeys();
+  $("colBoxes").innerHTML = COLUMNS[view].map(c =>
+    `<label><input type="checkbox" data-col="${c.key}" ${sel.includes(c.key) ? "checked" : ""}>${esc(c.label)}</label>`).join("");
+  $("layoutWrap").hidden = view !== "domain";
+  $("splitIps").checked = exportPrefs.split !== false;
+  $("copyHeader").checked = !!exportPrefs.header;
+  $("sep").value = exportPrefs.sep[view] ?? DEFAULT_SEP[view];
+}
+$("colBoxes").addEventListener("change", () => {
+  const keys = [...$("colBoxes").querySelectorAll("input:checked")].map(i => i.dataset.col);
+  exportPrefs[view] = keys; savePrefs();
+});
+$("splitIps").addEventListener("change", () => { exportPrefs.split = $("splitIps").checked; savePrefs(); });
+$("copyHeader").addEventListener("change", () => { exportPrefs.header = $("copyHeader").checked; savePrefs(); });
+$("sep").addEventListener("change", () => { exportPrefs.sep[view] = $("sep").value; savePrefs(); });
+
+const ipType = (ip) => ip.includes(":") ? "IPv6" : "IPv4";
+
+// Единая таблица для всех выгрузок: { cols: [{key,label,num}], rows: [[...]] } — только выбранные колонки.
+function exportTable() {
+  const keys = selectedKeys();
+  const cols = COLUMNS[view].filter(c => keys.includes(c.key));
+  const records = [];
+  if (view === "ip") {
+    const { groups, noIp } = ipGroups();
+    if (grouping()) ipSldRows().rows.forEach(x => records.push({
+      n: x.n, ip: x.ip, type: ipType(x.ip), sld: x.sld, count: x.domains.length, domains: x.domains.join(", ") }));
+    else groups.forEach((g, i) => records.push({ n: i + 1, ip: g.ip, type: ipType(g.ip),
+      sld: [...new Set(g.domains.map(sldOf))].join(", "), count: g.domains.length, domains: g.domains.join(", ") }));
+    if (noIp.length) records.push({ n: "", ip: "без IP", type: "", count: noIp.length,
+      domains: noIp.map(r => `${nameOf(r)} (${statusText(r)})`).join(", ") });
+  } else if (view === "sld") {
+    sldGroups().forEach((g, i) => records.push({
+      n: i + 1, sld: g.sld, count: g.items.length, domains: g.domains.join(", "),
+      ips: g.ips.join(", "), ipcount: g.ips.length,
+      bad: g.bad.map(r => `${nameOf(r)} (${statusText(r)})`).join(", "),
+    }));
+  } else {
+    const split = $("splitIps").checked;
+    const statusShown = keys.includes("status");
+    domainRowsView().forEach(({ r, ips }, i) => {
+      const base = { n: i + 1, domain: nameOf(r), sld: sldOf(nameOf(r)), resolver: (r.resolver || "") + (r.fallback ? " ↩" : ""), status: statusText(r) };
+      // если колонки «Статус» нет — причину ошибки пишем на место IP, чтобы она не потерялась
+      if (!ips.length) records.push({ ...base, ip: statusShown ? "" : statusText(r), type: "" });
+      else if (split) ips.forEach(ip => records.push({ ...base, ip, type: ipType(ip) }));
+      else records.push({ ...base, ip: ips.join(", "), type: [...new Set(ips.map(ipType))].join(", ") });
+    });
+  }
+  return { cols, rows: records.map(rec => cols.map(c => rec[c.key] ?? "")) };
+}
+
+function asText() {
+  const { cols, rows } = exportTable();
+  const sep = $("sep").value.replace("\\t", "\t");
+  const lines = rows.map(r => r.join(sep));
+  if ($("copyHeader").checked) lines.unshift(cols.map(c => c.label).join(sep));
+  return lines.join("\n");
+}
+function asCsv() {
+  const { cols, rows } = exportTable();
+  const q = (v) => typeof v === "number" ? v : `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [cols.map(c => q(c.label)).join(";"), ...rows.map(r => r.map(q).join(";"))];
+  return "\uFEFF" + lines.join("\r\n");   // BOM — чтобы Excel правильно открыл кириллицу
+}
+let lastResolver = "";
+function summaryLines() {
+  const done = results.filter(Boolean);
+  const fb = done.filter(r => r.fallback && isOk(r)).length;
+  return [
+    `Дата: ${new Date().toLocaleString("ru-RU")}`,
+    `DNS-резолвер: ${lastResolver || "локальный"}`,
+    `Всего: ${done.length}, найдено: ${done.filter(isOk).length}, ошибок: ${done.filter(r => !isOk(r)).length}` +
+      (fb ? `, через локальный: ${fb}` : ""),
+  ];
+}
+function asMd() {
+  const { cols, rows } = exportTable();
+  const c = (v) => String(v ?? "").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return [
+    "# Домены → IP-адреса", "", ...summaryLines().map(l => "- " + c(l)), "",
+    `| ${cols.map(x => c(x.label)).join(" | ")} |`,
+    `|${cols.map(x => x.num ? "---:" : "---").join("|")}|`,
+    ...rows.map(r => `| ${r.map(c).join(" | ")} |`),
+  ].join("\n") + "\n";
+}
+function allIps() {
+  const ips = view === "ip" ? ipGroups().groups.map(g => g.ip)
+    : view === "sld" ? sldGroups().flatMap(g => g.ips) : domainRowsView().flatMap(x => x.ips);
+  return [...new Set(ips)].join("\n");
+}
+
+/* ---------- .xlsx без библиотек: SpreadsheetML + ZIP (без сжатия) ---------- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {             // files: [[name, string]]
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  for (const [name, text] of files) {
+    const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 0, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+    lh.setUint16(26, nb.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nb, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, 0, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint16(28, nb.length, true); ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), nb);
+    offset += 30 + nb.length + data.length;
+  }
+  const cdSize = central.reduce((a, b) => a + b.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)],
+    { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function asXlsx() {
+  const { cols, rows } = exportTable();
+  const x = (v) => String(v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const colName = (i) => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+  const cell = (v, ri, ci, style) => {
+    const ref = colName(ci) + (ri + 1), st = style ? ` s="${style}"` : "";
+    if (typeof v === "number") return `<c r="${ref}"${st}><v>${v}</v></c>`;
+    if (v === "" || v == null) return "";
+    return `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  };
+  const all = [cols.map(c => c.label), ...rows];
+  const widths = cols.map((c, ci) => Math.min(80, Math.max(6, ...all.map(r => String(r[ci] ?? "").length)) + 2));
+  const lastRef = colName(Math.max(cols.length - 1, 0)) + all.length;
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<dimension ref="A1:${lastRef}"/>
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+<sheetData>${all.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => cell(v, ri, ci, ri === 0 ? 1 : 0)).join("")}</row>`).join("")}</sheetData>
+<autoFilter ref="A1:${lastRef}"/>
+</worksheet>`;
+  const sheetName = { domain: "Домены - IP", ip: "IP - домены", sld: "Домены 2-го уровня" }[view];
+  return zipStore([
+    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`],
+    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="${x(sheetName)}" sheetId="1" r:id="rId1"/></sheets>
+<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${x(sheetName)}'!$A$1:$${lastRef.replace(/(\d+)$/, "$$$1")}</definedName></definedNames>
+</workbook>`],
+    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`],
+    ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F1"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`],
+    ["xl/worksheets/sheet1.xml", sheet],
+  ]);
+}
+
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  toast(msg);
+}
+function download(name, data, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+// метка времени для имени файла — по местному (системному) времени: 2026-12-10_14-05-33
+const stamp = () => {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+};
+
+$("input").addEventListener("input", updateCount);
+$("dedup").addEventListener("change", updateCount);
+$("file").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
+$("go").addEventListener("click", run);
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
+$("clear").addEventListener("click", () => { $("input").value = ""; updateCount(); });
+["filter", "onlyErr", "v4", "v6", "sort"].forEach(id => $(id).addEventListener("input", render));
+$("groupSld").checked = localStorage.getItem("groupSld") === "1";
+$("groupSld").addEventListener("change", () => {
+  localStorage.setItem("groupSld", $("groupSld").checked ? "1" : "");
+  // при включении группировки добавляем колонку «Домен 2-го уровня» в выгрузку (её можно снять)
+  if ($("groupSld").checked) ["domain", "ip"].forEach(v => {
+    const keys = selectedKeys(v);
+    if (!keys.includes("sld")) exportPrefs[v] = COLUMNS[v].map(c => c.key).filter(k => k === "sld" || keys.includes(k));
+  });
+  savePrefs(); renderColumnBoxes(); render();
+});
+document.querySelectorAll("#viewSeg button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+setView("domain");
+// все выгрузки — только выбранные колонки
+const needCols = (fn) => () => selectedKeys().length ? fn() : toast("Выберите хотя бы одну колонку");
+$("copyTxt").addEventListener("click", needCols(() => copy(asText(), "Скопировано")));
+$("copyIps").addEventListener("click", () => copy(allIps(), "Скопированы IP-адреса"));
+$("dlXlsx").addEventListener("click", needCols(() => download(`domains-ips-${stamp()}.xlsx`, asXlsx())));
+$("dlCsv").addEventListener("click", needCols(() => download(`domains-ips-${stamp()}.csv`, asCsv(), "text/csv;charset=utf-8")));
+$("dlMd").addEventListener("click", needCols(() => download(`domains-ips-${stamp()}.md`, asMd(), "text/markdown;charset=utf-8")));
+
+const ta = $("input");
+["dragenter", "dragover"].forEach(ev => ta.addEventListener(ev, (e) => { e.preventDefault(); ta.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => ta.addEventListener(ev, () => ta.classList.remove("drag")));
+ta.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } });
+/* ---------- выбор резолвера ---------- */
+let resolvers = [], intercepted = false;
+
+function resolverParams() {
+  return { resolver: $("resolver").value, custom: $("custom").value.trim(), fallback: $("fallback").checked };
+}
+
+function updateResolverUi() {
+  const id = $("resolver").value;
+  const info = resolvers.find(r => r.id === id) || {};
+  $("custom").hidden = id !== "custom";
+  $("fallbackWrap").hidden = id === "local";
+  $("localNote").hidden = id === "local" || id === "custom";
+  $("resolverNote").textContent = id === "custom" ? "" : (info.note || "");
+  const custom = $("custom").value.trim();
+  const port = (custom.match(/^\[.*\]:(\d+)$|^[^:]+:(\d+)$/) || []).slice(1).find(Boolean) || "53";
+  const plain = info.plain_dns || (id === "custom" && !/^https:\/\//i.test(custom) && port === "53");
+  const w = $("interceptWarn");
+  w.hidden = !(intercepted && plain);
+  w.textContent = "⚠ Ваша сеть перехватывает DNS-запросы (порт 53): отвечает даже несуществующий сервер 192.0.2.1. " +
+    "Поэтому запросы к этому резолверу фактически обрабатывает провайдер/роутер, а не выбранный сервер. " +
+    "Google и Cloudflare работают через DNS-over-HTTPS и перехвату не подвержены; для своего сервера можно указать адрес https://…/dns-query.";
+  localStorage.setItem("resolver", JSON.stringify(resolverParams()));
+}
+
+async function loadResolvers() {
+  try {
+    const data = await (await fetch("/api/resolvers")).json();
+    resolvers = data.resolvers; intercepted = data.intercepted;
+    $("resolver").innerHTML = resolvers.map(r => `<option value="${esc(r.id)}">${esc(r.label)}</option>`).join("");
+  } catch { /* остаётся только локальный */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem("resolver") || "{}");
+    if (saved.resolver && resolvers.some(r => r.id === saved.resolver)) $("resolver").value = saved.resolver;
+    if (saved.custom) $("custom").value = saved.custom;
+    if (saved.fallback === false) $("fallback").checked = false;
+  } catch { /* ignore */ }
+  updateResolverUi();
+}
+["resolver", "custom", "fallback"].forEach(id => $(id).addEventListener("input", updateResolverUi));
+
+loadResolvers();
+updateCount();
+</script>
+</body>
+</html>
